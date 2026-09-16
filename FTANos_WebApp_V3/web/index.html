@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FTANos Web</title>
+    <link rel="stylesheet" href="style.css">
+    <script type="text/javascript" src="/eel.js"></script>
+</head>
+<body>
+<div class="container">
+
+    <div class="header-row">
+        <h1>FTANos Web</h1>
+        <span class="subtitle">FTAN analysis &amp; surface-wave inversion</span>
+        <div id="status-bar">Load a seismic trace to begin.</div>
+    </div>
+
+    <!-- ═══════════ TOP BAND: waveform (left) + spectrum (right) ═══════════ -->
+    <div class="top-band">
+        <div class="plot-card grow-3">
+            <div class="plot-head">
+                <span id="wave-readout" class="readout">t(s)=—&nbsp; amp=—</span>
+                <label class="chk"><input type="checkbox" id="show-syn" checked
+                       onchange="refreshWaveform()"> synthetic overlay</label>
+            </div>
+            <div class="plot-holder small">
+                <div id="wave-placeholder" class="placeholder">Waveform</div>
+                <img id="waveform-img" style="display:none"
+                     onmousemove="waveMouseMove(event)">
+            </div>
+        </div>
+        <div class="plot-card grow-2">
+            <div class="plot-head">
+                <span id="spec-readout" class="readout">F(Hz)=—&nbsp; T(s)=—&nbsp; Amp=—</span>
+            </div>
+            <div class="plot-holder small">
+                <div id="spec-placeholder" class="placeholder">Spectrum</div>
+                <img id="spectrum-img" style="display:none"
+                     onmousemove="specMouseMove(event)">
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════ MAIN BAND ═══════════ -->
+    <div class="main-band">
+
+        <!-- LEFT SIDEBAR -->
+        <div class="sidebar">
+            <div class="control-group">
+                <h3>Seismogram</h3>
+                <button class="wide" onclick="openSac()">Read SAC</button>
+                <button class="wide secondary" onclick="openAscii()">Read ASCII</button>
+                <button class="wide secondary" onclick="openTromino()">Read Tromino</button>
+                <div class="ff" id="shot-row" style="display:none">
+                    <label>Shot</label>
+                    <select id="p-shot" onchange="shotChanged()"></select>
+                </div>
+                <button class="wide secondary" onclick="showInfo()">Info</button>
+                <div class="ff"><label>dt (s)</label>
+                    <input type="number" id="p-dt" value="0.00025" step="any"></div>
+                <div class="ff"><label>Distance (m)</label>
+                    <input type="number" id="p-dist" value="30" step="any"></div>
+            </div>
+
+            <div class="control-group">
+                <h3>FTAN</h3>
+                <div class="ff"><label>Tmin (s)</label>
+                    <input type="number" id="p-tmin" value="0.01" step="any"></div>
+                <div class="ff"><label>Tmax (s)</label>
+                    <input type="number" id="p-tmax" value="0.1" step="any"></div>
+                <div class="ff"><label>Vmin (m/s)</label>
+                    <input type="number" id="p-vmin" value="100" step="any"></div>
+                <div class="ff"><label>Vmax (m/s)</label>
+                    <input type="number" id="p-vmax" value="1400" step="any"></div>
+                <div class="ff"><label>N. of filters</label>
+                    <input type="number" id="p-nfilt" value="40" step="1"></div>
+                <div class="ff"><label>Alpha</label>
+                    <input type="number" id="p-alpha" value="25" step="any"></div>
+                <label class="rad"><input type="radio" name="mapkind" value="ftan"
+                       checked onchange="mapKindChanged()"> FTAN (Gaussian)</label>
+                <label class="rad"><input type="radio" name="mapkind" value="cwt"
+                       onchange="mapKindChanged()"> Wavelet (Morlet)</label>
+                <div class="ff" id="w0-row" style="display:none"><label>&omega;&#8320;</label>
+                    <input type="number" id="p-w0" value="6" step="any"></div>
+                <button class="wide success" id="compute-btn" disabled
+                        onclick="computeMap()">Compute Map</button>
+            </div>
+
+            <div class="control-group">
+                <h3>Digitize</h3>
+                <label class="rad"><input type="radio" name="digmode" value="view" checked> View</label>
+                <label class="rad"><input type="radio" name="digmode" value="disp"> Disp. Curve</label>
+                <label class="rad"><input type="radio" name="digmode" value="upper"> Upper Bound</label>
+                <label class="rad"><input type="radio" name="digmode" value="lower"> Lower Bound</label>
+                <label class="chk"><input type="checkbox" id="snap-max" checked> snap to ridge</label>
+                <div class="btn-row">
+                    <button class="secondary" onclick="undoPick()">Undo</button>
+                    <button class="danger" onclick="clearAllPicks()">Clear</button>
+                </div>
+                <div id="pick-count" class="dim-note">0 points</div>
+                <button class="wide secondary" onclick="saveDisp()">Save .disp</button>
+                <button class="wide secondary" onclick="loadDisp()">Load .disp</button>
+            </div>
+        </div>
+
+        <!-- FTAN MAP -->
+        <div class="plot-card map-card">
+            <div class="plot-head">
+                <span id="map-readout" class="readout">T(s)=—&nbsp; U(m/s)=—</span>
+                <span id="map-mode-tag" class="mode-tag">VIEW</span>
+            </div>
+            <div class="map-controls">
+                <label class="slider-lab">colour max
+                    <input type="range" id="map-cmax" min="45" max="100"
+                           value="100" step="1" oninput="cmaxChanged()">
+                    <span id="map-cmax-val" class="dim-note">100</span>
+                </label>
+                <label class="chk"><input type="checkbox" id="show-overtones"
+                       checked onchange="refreshMap()"> overtones (modes 1,2)</label>
+            </div>
+            <div class="plot-holder tall">
+                <div id="map-placeholder" class="placeholder">FTAN map —
+                    load a trace and press Compute Map</div>
+                <img id="ftan-img" style="display:none"
+                     onmousemove="mapMouseMove(event)"
+                     onclick="mapClick(event)">
+            </div>
+        </div>
+
+        <!-- MIDDLE-RIGHT: model tables + inversion -->
+        <div class="model-col">
+            <div class="control-group">
+                <h3>Structural Model</h3>
+                <div class="view-toggle">
+                    <label class="rad"><input type="radio" name="modelview"
+                        value="table" checked onchange="modelViewChanged()">
+                        Initial (editable)</label>
+                    <label class="rad"><input type="radio" name="modelview"
+                        value="best" onchange="modelViewChanged()">
+                        Best fit</label>
+                </div>
+                <div class="table-scroll" style="max-height:210px">
+                    <table id="model-table">
+                        <thead><tr>
+                            <th>Depth (m)</th><th>Thk (m)</th><th>D (kg/m3)</th>
+                            <th>Vp (m/s)</th><th>Vs (m/s)</th>
+                        </tr></thead>
+                        <tbody id="model-tbody"></tbody>
+                    </table>
+                </div>
+                <div class="btn-row">
+                    <button class="secondary" onclick="addLayer()">+ layer</button>
+                    <button class="secondary" onclick="removeLayer()">&minus; layer</button>
+                    <div class="ff inline"><label>&nu;</label>
+                        <input type="number" id="p-poisson" value="0.4"
+                               step="0.01" min="0.05" max="0.49"></div>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <h3>Fundamental Mode <span class="dim-note" style="display:inline">(Rayleigh)</span></h3>
+                <div class="table-scroll" style="max-height:130px">
+                    <table id="fm-table">
+                        <thead><tr>
+                            <th>F (Hz)</th><th>T (s)</th>
+                            <th title="Group velocity">U grp (m/s)</th>
+                            <th title="Phase velocity">C phs (m/s)</th>
+                        </tr></thead>
+                        <tbody id="fm-tbody"></tbody>
+                    </table>
+                </div>
+                <button class="wide" onclick="forwardModel()">Forward Model</button>
+            </div>
+
+            <div class="control-group">
+                <h3>Nelder-Mead</h3>
+                <div class="grid-2">
+                    <div class="ff"><label>starts</label>
+                        <input type="number" id="p-nminst" value="18" step="1"></div>
+                    <div class="ff"><label>max iter</label>
+                        <input type="number" id="p-nmiter" value="500" step="1"></div>
+                    <div class="ff"><label>no-improv brk</label>
+                        <input type="number" id="p-nmbreak" value="100" step="1"></div>
+                    <div class="ff"><label>simplex step</label>
+                        <input type="number" id="p-nmstep" value="0.11" step="any"></div>
+                    <div class="ff"><label>max Vs (m/s)</label>
+                        <input type="number" id="p-maxvs" value="4000" step="any"></div>
+                    <div class="ff"><label>min Vs (m/s)</label>
+                        <input type="number" id="p-minvs" value="50" step="any"></div>
+                </div>
+                <button class="wide success" id="invert-btn" onclick="runNM()">Invert (NM)</button>
+            </div>
+
+            <div class="control-group">
+                <h3>MCMC</h3>
+                <div class="grid-2">
+                    <div class="ff"><label>iterations</label>
+                        <input type="number" id="p-mcite" value="2000" step="1"></div>
+                    <div class="ff"><label>burn-in</label>
+                        <input type="number" id="p-mcburn" value="1" step="1"></div>
+                    <div class="ff"><label>step size</label>
+                        <input type="number" id="p-mcstep" value="0.01" step="any"></div>
+                    <div class="ff"><label>step floor</label>
+                        <input type="number" id="p-mcfloor" value="0.08" step="any"></div>
+                    <div class="ff"><label>&alpha; (prefac)</label>
+                        <input type="number" id="p-mcalpha" value="0.51" step="any"></div>
+                    <div class="ff"><label>&beta; (expon)</label>
+                        <input type="number" id="p-mcbeta" value="1.01" step="any"></div>
+                </div>
+                <label class="rad"><input type="radio" name="mcstart" value="nm" checked>
+                    start from NM result</label>
+                <label class="rad"><input type="radio" name="mcstart" value="table">
+                    start from table model</label>
+                <label class="chk"><input type="checkbox" id="p-adaptive" checked>
+                    adaptive (auto-tune acc. to 20&ndash;40%)</label>
+                <label class="chk"><input type="checkbox" id="p-usebounds" checked>
+                    upper/lower FTAN bounds as &sigma;</label>
+                <label class="chk"><input type="checkbox" id="p-writetable">
+                    write best solution to model table</label>
+                <button class="wide success" id="mcmc-btn" onclick="runMcmc()">Run MCMC</button>
+                <div class="btn-row">
+                    <button class="secondary" onclick="resetInvDefaults()">Reset defaults</button>
+                    <button class="danger" id="stop-btn" style="display:none"
+                            onclick="stopRun()">Stop</button>
+                </div>
+                <div id="inv-progress-wrap" style="display:none">
+                    <div class="progress-track"><div id="inv-progress" class="progress-fill"></div></div>
+                    <div id="inv-progress-label" class="dim-note"></div>
+                </div>
+                <div id="inv-stats" class="stats-note"></div>
+            </div>
+        </div>
+
+        <!-- FAR RIGHT: Vs profile -->
+        <div class="profile-col">
+            <div class="plot-card">
+                <div class="plot-head"><span class="readout">Vs profile</span></div>
+                <div class="plot-holder profile">
+                    <div id="profile-placeholder" class="placeholder">Depth model</div>
+                    <img id="profile-img" style="display:none">
+                </div>
+            </div>
+            <div class="control-group">
+                <h3>Axes</h3>
+                <div class="grid-2">
+                    <div class="ff"><label>Vs min</label>
+                        <input type="number" id="ax-vmin" placeholder="auto" step="any"></div>
+                    <div class="ff"><label>Vs max</label>
+                        <input type="number" id="ax-vmax" placeholder="auto" step="any"></div>
+                    <div class="ff"><label>D min</label>
+                        <input type="number" id="ax-dmin" placeholder="0" step="any"></div>
+                    <div class="ff"><label>D max</label>
+                        <input type="number" id="ax-dmax" placeholder="auto" step="any"></div>
+                </div>
+                <div class="btn-row">
+                    <button class="secondary" onclick="redrawProfile()">Apply</button>
+                    <button class="secondary" onclick="resetProfileAxes()">Reset</button>
+                </div>
+            </div>
+            <div class="control-group">
+                <h3>Export</h3>
+                <button class="wide secondary" onclick="saveModel()">Model CSV</button>
+                <button class="wide secondary" onclick="saveMcmcCsv()">MCMC ensemble CSV</button>
+                <button class="wide secondary" onclick="saveMapSvg()">FTAN map SVG</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- INFO MODAL -->
+    <div id="info-modal" class="modal" onclick="this.style.display='none'">
+        <div class="modal-card" onclick="event.stopPropagation()">
+            <h3>Trace info</h3>
+            <pre id="info-body"></pre>
+            <button class="secondary" onclick="$('info-modal').style.display='none'">Close</button>
+        </div>
+    </div>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>

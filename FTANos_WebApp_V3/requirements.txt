@@ -1,0 +1,7 @@
+eel
+numpy
+scipy
+matplotlib
+# numba is OPTIONAL — it accelerates the vendored dispersion solver
+# (dispersion.py) when installed, but the app runs fine without it (pure NumPy).
+# numba
